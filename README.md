@@ -3,7 +3,7 @@
 This project deploys a **containerized Golang weather application** on **Google Cloud Run** using **Terraform**, **GitHub-based CI/CD**, and **Snyk** for security scanning. Infrastructure is provisioned using a **reusable Terraform module** that standardizes Cloud Run deployments on GCP.
 
 🔗 **Live Site:**  
-https://weather-app.reggietestgcpdomain.com/
+https://climate-canvas.reggietestgcpdomain.com
 
 🔗 **Terraform Module Used:**  
 https://github.com/rjones18/GCP-CLOUDRUNNER-TERRAFORM-MODULE (v1.0.0)
