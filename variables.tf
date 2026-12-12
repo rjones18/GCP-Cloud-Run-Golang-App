@@ -10,8 +10,8 @@ variable "location" {
 
 variable "image_tag" {
   type        = string
-  description = "Container image tag to deploy."
-  default     = "latest"
+  description = "Container image tag to deploy (the commit SHA). The pipeline passes -var image_tag=$SHORT_SHA; the default is the image that was live before this pipeline existed, so a manual apply without it changes nothing."
+  default     = "addb71f"
 }
 
 variable "environment" {
