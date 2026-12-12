@@ -1,130 +1,86 @@
 package main
 
 import (
-	"encoding/json"
-	"fmt"
-	"net/http"
-	"strconv"
-	"net/url"
-	"github.com/gin-gonic/gin"
 	"context"
+	"errors"
 	"log"
+	"net/http"
 	"os"
-    secretmanager "cloud.google.com/go/secretmanager/apiv1"
-    secretmanagerpb "cloud.google.com/go/secretmanager/apiv1/secretmanagerpb"
+
+	secretmanager "cloud.google.com/go/secretmanager/apiv1"
+	secretmanagerpb "cloud.google.com/go/secretmanager/apiv1/secretmanagerpb"
+	"github.com/gin-gonic/gin"
 )
+
+// "latest" so rotating the key only needs a new secret version and a redeploy, not a code change.
+const openWeatherKeySecret = "projects/alert-flames-286515/secrets/open-weather-api-key/versions/latest"
 
 func accessSecretVersion(secretName string) (string, error) {
-    ctx := context.Background()
-    client, err := secretmanager.NewClient(ctx)
-    if err != nil {
-        return "", err
-    }
+	ctx := context.Background()
+	client, err := secretmanager.NewClient(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer client.Close()
 
-    req := &secretmanagerpb.AccessSecretVersionRequest{
-        Name: secretName,
-    }
-
-    result, err := client.AccessSecretVersion(ctx, req)
-    if err != nil {
-        return "", err
-    }
-
-    return string(result.Payload.Data), nil
+	result, err := client.AccessSecretVersion(ctx, &secretmanagerpb.AccessSecretVersionRequest{Name: secretName})
+	if err != nil {
+		return "", err
+	}
+	return string(result.Payload.Data), nil
 }
 
-const (
-	API_KEY            = "projects/alert-flames-286515/secrets/open-weather-api-key/versions/1"
-	API_BASE_URL       = "https://api.openweathermap.org/data/2.5/weather?units=imperial&appid="
+// weatherHandler serves the form submission. Users see a short, safe message; the full
+// upstream error (which may mention the API key being rejected) goes to the logs only.
+func weatherHandler(weather *WeatherClient) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		location := c.PostForm("location")
+		info, err := weather.GetWeatherInfo(location)
 
-// Instead of the older OneCall 2.5 URL"
-	OPEN_CAGE_API_KEY  = "projects/alert-flames-286515/secrets/open-cage-api-key/versions/2"
-	OPEN_CAGE_BASE_URL = "https://api.opencagedata.com/geocode/v1/json?"
-)
-
-
-
-func getWeatherInfo(apiKey, openCageAPIKey, location string) (map[string]string, error) {
-    geocodeURL := fmt.Sprintf("%sq=%s&key=%s", OPEN_CAGE_BASE_URL, url.QueryEscape(location), openCageAPIKey)
-	resp, err := http.Get(geocodeURL)
-	if err != nil {
-		return nil, err
+		var upstream *UpstreamError
+		switch {
+		case err == nil:
+			c.HTML(http.StatusOK, "index.html", gin.H{"weather_info": info})
+		case errors.Is(err, ErrLocationNotFound):
+			c.HTML(http.StatusNotFound, "index.html", gin.H{
+				"error": "We couldn't find \"" + location + "\". Try a city and state like \"Austin, TX\" or a city and country like \"Paris, France\".",
+			})
+		case errors.As(err, &upstream):
+			log.Printf("weather lookup failed for %q: %v", location, err)
+			c.HTML(http.StatusBadGateway, "index.html", gin.H{
+				"error": "The weather service isn't responding right now. Please try again in a moment.",
+			})
+		default:
+			log.Printf("weather lookup failed for %q: %v", location, err)
+			c.HTML(http.StatusInternalServerError, "index.html", gin.H{"error": "Something went wrong. Please try again."})
+		}
 	}
-	defer resp.Body.Close()
+}
 
-	var geocodeResult map[string]interface{}
-	err = json.NewDecoder(resp.Body).Decode(&geocodeResult)
-	if err != nil {
-		return nil, err
-	}
-
-	if geocodeResult["results"] == nil || len(geocodeResult["results"].([]interface{})) == 0 {
-		return nil, fmt.Errorf("Location not found")
-	}
-
-	destination := geocodeResult["results"].([]interface{})[0].(map[string]interface{})
-	geometry := destination["geometry"].(map[string]interface{})
-	latitude := geometry["lat"].(float64)
-	longitude := geometry["lng"].(float64)
-
-	fullAPIURL := fmt.Sprintf("%s%s&lat=%s&lon=%s", API_BASE_URL, apiKey, strconv.FormatFloat(latitude, 'f', -1, 64), strconv.FormatFloat(longitude, 'f', -1, 64))
-	resp, err = http.Get(fullAPIURL)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
-	var result map[string]interface{}
-	err = json.NewDecoder(resp.Body).Decode(&result)
-	if err != nil {
-		return nil, err
-	}
-
-	weatherInfo := map[string]string{
-		"address":     destination["formatted"].(string),
-		"coordinates": fmt.Sprintf("(%.4f, %.4f)", latitude, longitude),
-		"description": result["weather"].([]interface{})[0].(map[string]interface{})["description"].(string),
-		"temperature": fmt.Sprintf("%.1f\u00B0", result["main"].(map[string]interface{})["temp"].(float64)),
-	}
-
-	return weatherInfo, nil
+func newRouter(weather *WeatherClient) *gin.Engine {
+	r := gin.Default()
+	r.Static("/static", "./static")
+	r.LoadHTMLGlob("templates/*")
+	r.GET("/", func(c *gin.Context) { c.HTML(http.StatusOK, "index.html", nil) })
+	r.POST("/", weatherHandler(weather))
+	return r
 }
 
 func main() {
-	apiKey, err := accessSecretVersion(API_KEY)
-    if err != nil {
-        log.Fatalf("Failed to access API_KEY secret: %v", err)
-    }
-
-    openCageAPIKey, err := accessSecretVersion(OPEN_CAGE_API_KEY)
-    if err != nil {
-        log.Fatalf("Failed to access OPEN_CAGE_API_KEY secret: %v", err)
-    }
-	
-	r := gin.Default()
-
-    r.Static("/static", "./static") // Add this line to serve static files
-
-    r.LoadHTMLGlob("templates/*")
-
-    r.GET("/", func(c *gin.Context) {
-        c.HTML(http.StatusOK, "index.html", nil)
-    })
-
-	r.POST("/", func(c *gin.Context) {
-		location := c.PostForm("location")
-		weatherInfo, err := getWeatherInfo(apiKey, openCageAPIKey, location)
-		if err != nil {
-			c.HTML(http.StatusInternalServerError, "index.html", gin.H{"error": err.Error()})
-			return
+	// Local development can pass the key directly; Cloud Run reads it from Secret Manager.
+	apiKey := os.Getenv("OPENWEATHER_API_KEY")
+	if apiKey == "" {
+		var err error
+		if apiKey, err = accessSecretVersion(openWeatherKeySecret); err != nil {
+			log.Fatalf("Failed to access OpenWeather API key secret: %v", err)
 		}
-		c.HTML(http.StatusOK, "index.html", gin.H{"weather_info": weatherInfo})
-	})
+	}
 
-    port := os.Getenv("PORT")
-    if port == "" {
-        port = "8080"
-    }
-    r.Run(":" + port)
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8080"
+	}
+	if err := newRouter(NewWeatherClient(apiKey)).Run(":" + port); err != nil {
+		log.Fatal(err)
+	}
 }
-

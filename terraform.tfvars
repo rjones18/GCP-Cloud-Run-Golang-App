@@ -7,6 +7,5 @@ environment = "dev"
 invoker_email = "reggie@example.com"
 
 secret_ids = [
-  "open-weather-api-key",
-  "open-cage-api-key"
+  "open-weather-api-key"
 ]

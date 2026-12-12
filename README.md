@@ -12,7 +12,7 @@ https://github.com/rjones18/GCP-CLOUDRUNNER-TERRAFORM-MODULE (v1.0.0)
 
 ## Overview
 
-The application is built with the **Gin HTTP framework** and integrates **OpenWeather** and **OpenCage** APIs to deliver real-time, location-based weather data. Static assets are cached using **Firebase CDN Hosting**, providing fast global response times. A custom domain is configured for a clean, user-facing endpoint.
+The application is built with the **Gin HTTP framework** and uses **OpenWeather** for both geocoding and current weather, so the app needs a single API key. Searches accept "City, ST" (e.g. "Austin, TX"), full state names, or "City, Country". Static assets are cached using **Firebase CDN Hosting**, providing fast global response times. A custom domain is configured for a clean, user-facing endpoint.
 
 ---
 
