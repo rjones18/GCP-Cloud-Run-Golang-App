@@ -1,42 +1,20 @@
-# Use the official Golang image as the base image
-FROM cgr.dev/chainguard/go as builder
+# Build a static binary with the HTML/CSS/JS embedded (go:embed), then ship it in a
+# distroless image: no shell or package manager, runs as a non-root user.
+# Base images are pinned by digest; bump them deliberately (tags noted for readability).
 
-# Set the working directory inside the container
-WORKDIR /app
-
-# Copy the Go module files
+# golang:1.27-alpine
+FROM golang@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS build
+WORKDIR /src
 COPY go.mod go.sum ./
-
-# Download the dependencies
 RUN go mod download
-
-# Copy the source code
 COPY . .
+ARG APP_VERSION=dev
+RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${APP_VERSION}" -o /out/climatecanvas .
 
-# Build the Go app
-RUN CGO_ENABLED=0 GOOS=linux go build -o main .
-
-# Use a lightweight Alpine image for the final stage
-FROM alpine:latest
-
-# Set the working directory
-WORKDIR /root/
-
-# Copy the binary from the builder stage
-COPY --from=builder /app/main .
-
-# Copy the templates directory
-COPY templates templates
-
-# Copy the templates directory
-COPY static static
-
-# Set the PORT environment variable
-ENV PORT 8080
-
-# Expose the application port
+# gcr.io/distroless/static-debian12:nonroot (includes CA certificates for HTTPS to OpenWeather)
+FROM gcr.io/distroless/static-debian12@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
+COPY --from=build /out/climatecanvas /climatecanvas
+USER nonroot:nonroot
+ENV PORT=8080
 EXPOSE 8080
-
-# Run the application
-CMD ["./main"]
-
+ENTRYPOINT ["/climatecanvas"]
