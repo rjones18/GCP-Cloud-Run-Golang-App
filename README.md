@@ -25,7 +25,7 @@ flowchart LR
   F --> CR[Cloud Run: my-weather-app<br/>Go 1.27 · distroless · non-root]
   CR -->|geocoding, weather, forecast, air quality<br/>cached 10 min, ≤50 calls/min| OW[OpenWeather]
   CR -->|API key, read at startup| SM[Secret Manager]
-  subgraph CB [Cloud Build: push to main]
+  subgraph GA [GitHub Actions: push to main]
     T[Go + JS tests] --> B[build image] --> S[smoke-test container] --> P[push] --> TF[terraform apply image_tag=commit] --> V[verify live]
   end
   TF -.-> CR
@@ -41,6 +41,7 @@ The Go server uses only the standard library plus the Secret Manager client. Gin
 |---|---|
 | Strict CSP | `default-src 'self'`: no third-party scripts, styles, fonts or icons. Plus `frame-ancestors 'none'`, HSTS and `nosniff`. Geolocation is allowed for this origin only |
 | Secrets | The API key lives in Secret Manager (`versions/latest`) and is never logged; HTTP client errors are scrubbed. Upstream errors like `401 Invalid API key` go to the logs while users see a calm message |
+| Keyless deploys | GitHub's OIDC token is exchanged through Workload Identity Federation for `gha-climatecanvas-deploy`. No service account keys exist. Only `main` of this repo can impersonate it, and it can only push this image repo, write Terraform state, manage `my-weather-app` and act as `cloud-run-dev` |
 | Least privilege runtime | A dedicated `cloud-run-dev` service account that can read only the OpenWeather secret |
 | Hardened container | Distroless static image, runs as `nonroot`, base images pinned by digest, `-trimpath` build |
 | API quota protection | Responses cached in memory (weather 10 min, places 24 h); a global cap of 50 OpenWeather calls/minute (free tier: 60) returns "busy" instead of getting the key suspended |
@@ -50,16 +51,16 @@ The Go server uses only the standard library plus the Secret Manager client. Gin
 
 ## Pipeline
 
-A single Cloud Build pipeline (`cloudbuild_files/cloudbuild.yaml`), with **Terraform as the only deployer**:
+A single GitHub Actions workflow (`.github/workflows/deploy.yml`), with **Terraform as the only deployer**. Pull requests run the tests only; pushes to `main` run everything:
 
-1. `go vet` and `go test -race`, plus the JavaScript tests, in parallel
+1. `go vet` and `go test -race`, plus the JavaScript tests
 2. Build the image, stamped with the commit SHA
-3. **Run the container inside the build and smoke-test it** (page, assets, headers, health check, and a graceful JSON 502 with a dummy key) before anything is pushed
+3. **Run the container on the runner and smoke-test it** (page, assets, headers, health check, and a graceful JSON 502 with a dummy key) before anything is pushed
 4. Push to `gcr.io` (Artifact Registry)
 5. `terraform plan` / `apply` with `image_tag=<commit>`
 6. Verify the live service returns real weather
 
-Previously a separate Docker pipeline deployed to a different service (`golang-service`), and every Terraform run reset the live image to an old pinned tag. Now there's one path to production.
+Previously two Cloud Build triggers ran as a project Owner: a Docker pipeline that deployed to a different service (`golang-service`), and a Terraform pipeline that reset the live image to an old pinned tag. Both triggers are gone; this workflow is the one path to production.
 
 ## Run locally
 
