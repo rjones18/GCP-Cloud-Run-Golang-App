@@ -1,0 +1,4 @@
+tests/
+*_test.go
+*.md
+.DS_Store

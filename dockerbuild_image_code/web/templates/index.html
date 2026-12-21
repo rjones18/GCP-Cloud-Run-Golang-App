@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ClimateCanvas · Weather, forecast and air quality</title>
+  <meta name="description" content="Current weather, a 24-hour and 5-day forecast, and air quality for any city.">
+  <meta name="theme-color" content="#2563eb">
+  <link rel="stylesheet" href="/static/css/app.css?v={{.Version}}">
+  <script src="/static/js/theme.js?v={{.Version}}"></script>
+</head>
+<body data-sky="default">
+  <header class="site-header">
+    <a class="brand" href="/"><span aria-hidden="true">🌤️</span> ClimateCanvas</a>
+    <div class="header-controls">
+      <div class="segmented" role="group" aria-label="Units">
+        <button type="button" class="seg-btn" data-units="imperial" aria-pressed="true">°F</button>
+        <button type="button" class="seg-btn" data-units="metric" aria-pressed="false">°C</button>
+      </div>
+      <button type="button" id="theme-btn" class="pill-btn" aria-label="Color theme">🌓 Auto</button>
+    </div>
+  </header>
+
+  <main class="page">
+    <form id="search-form" class="search" role="search" autocomplete="off" action="/" method="post">
+      <label for="search-input" class="visually-hidden">City</label>
+      <div class="combo">
+        <input id="search-input" name="location" type="text" placeholder="Search a city, e.g. Austin, TX or Paris"
+               role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggestions"
+               maxlength="80" required>
+        <ul id="suggestions" class="suggestions" role="listbox" hidden></ul>
+      </div>
+      <button type="submit" class="btn">Search</button>
+      <button type="button" id="locate-btn" class="btn btn-ghost" aria-label="Use my location" title="Use my location">📍</button>
+    </form>
+
+    <div id="saved" class="saved" hidden>
+      <div id="favorites-row" class="chip-row" aria-label="Saved cities"></div>
+      <div id="recents-row" class="chip-row" aria-label="Recent searches"></div>
+    </div>
+
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+
+    <section id="intro" class="intro glass" aria-labelledby="intro-title">
+      <h1 id="intro-title">Weather for anywhere, at a glance</h1>
+      <p class="lead">Current conditions, the next 24 hours, a 5-day outlook and air quality, for any city in the world.</p>
+      <div class="examples">
+        <span>Try:</span>
+        <button type="button" class="chip" data-example="Chicago, IL">Chicago, IL</button>
+        <button type="button" class="chip" data-example="Austin, TX">Austin, TX</button>
+        <button type="button" class="chip" data-example="Tokyo">Tokyo</button>
+        <button type="button" class="chip" data-example="Paris, France">Paris, France</button>
+      </div>
+      <ol class="howto">
+        <li><strong>Search</strong> a city as "City, ST" (Austin, TX), "City, Country" (Paris, France) or just a name. Pick a suggestion as you type.</li>
+        <li><strong>📍 Use my location</strong> for the weather where you are. Your browser asks first, and your location is never stored.</li>
+        <li><strong>☆ Save</strong> cities to see their temperature here every visit, and <strong>🔗 Share</strong> a link to any forecast.</li>
+        <li>Switch <strong>°F / °C</strong> and <strong>light / dark</strong> at the top any time.</li>
+      </ol>
+    </section>
+
+    <section id="report" class="report" hidden aria-live="polite">
+      <article class="hero glass" aria-labelledby="place">
+        <div class="hero-head">
+          <div>
+            <h1 id="place" class="place"></h1>
+            <p id="local-time" class="muted"></p>
+          </div>
+          <div class="hero-actions">
+            <button type="button" id="save-btn" class="pill-btn" aria-pressed="false">☆ Save</button>
+            <button type="button" id="share-btn" class="pill-btn">🔗 Share</button>
+          </div>
+        </div>
+        <div class="hero-main">
+          <span id="hero-icon" class="hero-icon" aria-hidden="true"></span>
+          <span id="hero-temp" class="hero-temp"></span>
+          <div class="hero-text">
+            <p id="hero-desc" class="hero-desc"></p>
+            <p id="hero-feels" class="muted"></p>
+            <p id="hero-range" class="muted"></p>
+          </div>
+        </div>
+      </article>
+
+      <section class="glass panel" aria-labelledby="hourly-title">
+        <h2 id="hourly-title">Next 24 hours</h2>
+        <div class="chart-wrap">
+          <svg id="hourly-chart" class="hourly-chart" viewBox="0 0 640 160" preserveAspectRatio="none" role="img" aria-label="Temperature and chance of rain over the next 24 hours"></svg>
+          <ol id="hourly-list" class="hourly-list"></ol>
+        </div>
+        <p class="legend muted"><span class="key key-temp"></span> Temperature <span class="key key-rain"></span> Chance of rain</p>
+      </section>
+
+      <div class="grid-2">
+        <section class="glass panel" aria-labelledby="daily-title">
+          <h2 id="daily-title">5-day forecast</h2>
+          <ol id="daily-list" class="daily-list"></ol>
+        </section>
+
+        <section class="glass panel" aria-labelledby="air-title">
+          <h2 id="air-title">Air quality</h2>
+          <div id="air" class="air"></div>
+        </section>
+      </div>
+
+      <section class="glass panel" aria-labelledby="details-title">
+        <h2 id="details-title">Details</h2>
+        <dl id="details" class="details"></dl>
+      </section>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    Weather and air quality data from <a href="https://openweathermap.org/">OpenWeather</a>. Updated every 10 minutes.
+  </footer>
+
+  <script src="/static/js/format.js?v={{.Version}}"></script>
+  <script src="/static/js/app.js?v={{.Version}}"></script>
+</body>
+</html>
